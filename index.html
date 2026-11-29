@@ -425,6 +425,25 @@
                                 </div>
                             </div>
                             <p class="view-note">Direction is CC 82: 127 = clockwise, 0 = counter-clockwise. The motor brakes and restarts the other way. Turning the encoder past minimum speed also reverses it.</p>
+
+                            <div class="view-header" style="margin-top:24px"><h1 class="view-title">Object mode</h1></div>
+                            <div class="control-row">
+                                <div class="row-label">Tracks in CC mode play</div>
+                                <div class="segmented">
+                                    <button class="seg-btn active" id="objModeOff" type="button">Hue / brightness CC</button>
+                                    <button class="seg-btn" id="objModeOn" type="button">Notes on objects</button>
+                                </div>
+                            </div>
+                            <div class="control-row">
+                                <div class="row-label">Threshold <span class="row-cc">CC 118</span></div>
+                                <input type="range" class="slider" id="objThreshold" min="1" max="100" value="15">
+                                <div class="row-value" id="objThresholdValue">15%</div>
+                            </div>
+                            <div class="control-row">
+                                <div class="row-label">Empty-disc baseline <span class="row-cc">CC 119</span></div>
+                                <button class="seg-btn" id="objRecal" type="button">Re-measure</button>
+                            </div>
+                            <p class="view-note">Experimental firmware (exp/object-detect). Note on while an object is in front of a track's sensor, note off when it leaves. Pitch comes from the object's color. Detection uses the light reflected from the track's white LEDs, so remove objects and press Re-measure if the light around Orbita changes. CC 101: 0–80 CC, 81–127 notes.</p>
                         </section>
 
                         <section class="view" id="view-scale" hidden>
@@ -1844,6 +1863,19 @@
             sendCC(37, parseInt(this.value));
         });
 
+        // Object mode (experimental): CC 101 mode, CC 118 threshold %, CC 119 new baseline
+        function setObjModeButtons(on) {
+            document.getElementById('objModeOn').className = on ? 'seg-btn active' : 'seg-btn';
+            document.getElementById('objModeOff').className = on ? 'seg-btn' : 'seg-btn active';
+        }
+        document.getElementById('objModeOn').addEventListener('click', () => { sendCC(101, 127); setObjModeButtons(true); });
+        document.getElementById('objModeOff').addEventListener('click', () => { sendCC(101, 0); setObjModeButtons(false); });
+        document.getElementById('objThreshold').addEventListener('input', function() {
+            document.getElementById('objThresholdValue').textContent = this.value + '%';
+            sendCC(118, parseInt(this.value));
+        });
+        document.getElementById('objRecal').addEventListener('click', () => sendCC(119, 127));
+
         // Motor direction: CC 82, 127 = clockwise, 0 = counter-clockwise
         document.getElementById('motorDirCW').addEventListener('click', function() {
             sendCC(82, 127);
@@ -1878,7 +1910,9 @@
             { cc: 36,  name: 'Motor start / stop',  values: '65–127 start · 0–64 stop', map: true },
             { cc: 37,  name: 'Motor speed',         values: '0 slowest … 127 fastest. Ignored while the motor is stopped — start it first.', map: true },
             { cc: 82,  name: 'Motor direction',     values: '64–127 clockwise · 0–63 counter-clockwise', map: true },
-            { cc: 101, name: 'No-magnet mode',      values: '0–80 color → CC · 81–127 black/white → notes', map: true },
+            { cc: 101, name: 'No-magnet mode',      values: '0–80 color → CC · 81–127 object notes (experimental firmware; older: black/white → notes)', map: true },
+            { cc: 118, name: 'Object threshold',    values: 'Object mode: 1–100 % change from the empty-disc baseline (default 15)', map: true },
+            { cc: 119, name: 'Object baseline',     values: 'Object mode: any value = measure the empty disc again' },
             { cc: 100, name: 'Reset color notes',   values: '66 = C major · 67 = chromatic' },
             { cc: 99,  name: 'Save / test',         values: '127 = save settings to memory · 99 = hardware test on · 100 = off' },
             { cc: 127, name: 'Heartbeat',           values: '127, sent by this page every 2 s. Enables the channel 15 feedback.' }
