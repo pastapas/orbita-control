@@ -641,10 +641,10 @@
 
         // Track state storage
         const trackState = {
-            0: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 102, brightnessCC: 106, hueOn: true, brightnessOn: true },
-            1: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 103, brightnessCC: 107, hueOn: true, brightnessOn: true },
-            2: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 104, brightnessCC: 108, hueOn: true, brightnessOn: true },
-            3: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 105, brightnessCC: 109, hueOn: true, brightnessOn: true }
+            0: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 102, brightnessCC: 106, hueOn: true, brightnessOn: true, hueChannel: 0, ledOn: true },
+            1: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 103, brightnessCC: 107, hueOn: true, brightnessOn: true, hueChannel: 0, ledOn: true },
+            2: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 104, brightnessCC: 108, hueOn: true, brightnessOn: true, hueChannel: 0, ledOn: true },
+            3: { on: true, noteLength: 260, velocity: 87, channel: 1, mode: 0, probability: 127, veloRange: 0, cc: 105, brightnessCC: 109, hueOn: true, brightnessOn: true, hueChannel: 0, ledOn: true }
         };
 
         // ========================================
@@ -1367,6 +1367,10 @@
                                     <div class="row-label">Send brightness <span class="row-cc">CC ${trackState[i].brightnessCC}</span></div>
                                     <button class="switch on" id="brightnessToggle${i}" role="switch" aria-checked="true"><span class="switch-dot"></span></button>
                                 </div>
+                                <div class="control-row" id="ledRow${i}">
+                                    <div class="row-label">Sensor light <span class="row-cc">CC ${114 + i}</span></div>
+                                    <button class="switch on" id="ledToggle${i}" role="switch" aria-checked="true" title="Off: the track's white LEDs (sensor light + indicator) go dark, the sensor keeps sending. Not saved."><span class="switch-dot"></span></button>
+                                </div>
                                 <div class="control-row">
                                     <div class="row-label">MIDI Channel</div>
                                     <input type="range" class="slider" id="channel${i}" min="0" max="16" value="1">
@@ -1431,6 +1435,13 @@
                                     <div class="row-value" id="ccNumber${i}Value">${ccDefaults[i]}</div>
                                 </div>
                                 <div class="control-row">
+                                    <div class="row-label">Hue MIDI Channel</div>
+                                    <select class="select" id="hueChannel${i}">
+                                        <option value="0" selected>Same as track</option>
+                                        ${Array.from({ length: 16 }, (_, k) => `<option value="${k + 1}">Ch ${k + 1}</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div class="control-row">
                                     <div class="row-label">Brightness CC Number</div>
                                     <input type="range" class="slider" id="brightnessCC${i}" min="0" max="127" value="${trackState[i].brightnessCC}" ${trackState[i].mode === 1 ? '' : 'disabled'}>
                                     <div class="row-value" id="brightnessCC${i}Value">${trackState[i].brightnessCC}</div>
@@ -1448,6 +1459,8 @@
                                     <div class="debug-row"><span>Brightness CC Number (set)</span><span>CC ${83 + i}</span></div>
                                     <div class="debug-row"><span>Send Hue on/off</span><span>CC ${87 + i}</span></div>
                                     <div class="debug-row"><span>Send Brightness on/off</span><span>CC ${91 + i}</span></div>
+                                    <div class="debug-row"><span>Hue MIDI Channel</span><span>CC ${110 + i}</span></div>
+                                    <div class="debug-row"><span>Sensor light on/off</span><span>CC ${114 + i}</span></div>
                                     <div class="debug-row"><span>Motor Direction</span><span>CC 82</span></div>
                                 </div>
                             </div>
@@ -1465,8 +1478,10 @@
                 document.getElementById(`modeCC${i}`).addEventListener('click', () => setMode(i, 1));
                 document.getElementById(`ccNumber${i}`).addEventListener('input', (e) => updateCCNumber(i, e.target.value));
                 document.getElementById(`brightnessCC${i}`).addEventListener('input', (e) => updateBrightnessCC(i, e.target.value));
+                document.getElementById(`hueChannel${i}`).addEventListener('change', (e) => updateHueChannel(i, e.target.value));
                 document.getElementById(`hueToggle${i}`).addEventListener('click', () => setHueOn(i, !trackState[i].hueOn));
                 document.getElementById(`brightnessToggle${i}`).addEventListener('click', () => setBrightnessOn(i, !trackState[i].brightnessOn));
+                document.getElementById(`ledToggle${i}`).addEventListener('click', () => setLedOn(i, !trackState[i].ledOn));
                 setModeButtons(i, trackState[i].mode);
                 document.getElementById(`noteLength${i}`).addEventListener('input', (e) => updateNoteLength(i, e.target.value));
                 document.getElementById(`velocity${i}`).addEventListener('input', (e) => updateVelocity(i, e.target.value));
@@ -1638,7 +1653,7 @@
                 state.timeoutId = null;
             }
             if (state.lastNote !== null) {
-                sendNoteOffMIDI(state.lastNote, trackFeedbackChannel(track));
+                sendNoteOffMIDI(state.lastNote, hueFeedbackChannel(track));
                 state.lastNote = null;
             }
         }
@@ -1648,7 +1663,7 @@
             if (!ccToNotesEnabled) return;
 
             for (let t = 0; t < 4; t++) {
-                if (trackState[t].cc !== cc || trackFeedbackChannel(t) !== channel) continue;
+                if (trackState[t].cc !== cc || hueFeedbackChannel(t) !== channel) continue;
                 ccToNotesLatest[t].value = value;
                 ccToNotesLatest[t].channel = channel;
                 return;
@@ -1717,6 +1732,7 @@
 
         // Brightness CC number: CC 83-86 = Track 1-4 (same order as Hue CC 78-81)
         // Hue / brightness send on/off: CC 87-90 hue, CC 91-94 brightness = Track 1-4
+        // Hue MIDI channel: CC 110-113 = Track 1-4
         function setHueSwitch(track, on) {
             trackState[track].hueOn = on;
             setSwitchEl(document.getElementById(`hueToggle${track}`), on);
@@ -1733,10 +1749,36 @@
             setBrightnessSwitch(track, on);
             sendCC(91 + track, on ? 127 : 0);
         }
+        // Sensor light: CC 114-117 = Track 1-4, 65-127 on (default), 0-64 off. Not saved on the device.
+        function setLedSwitch(track, on) {
+            trackState[track].ledOn = on;
+            setSwitchEl(document.getElementById(`ledToggle${track}`), on);
+        }
+        function setLedOn(track, on) {
+            setLedSwitch(track, on);
+            sendCC(114 + track, on ? 127 : 0);
+        }
+        // Hue MIDI channel: CC 110-113 = Track 1-4, 0 = same as track channel, 1-16 = channel
+        function hueFeedbackChannel(track) {
+            const ch = trackState[track].hueChannel;
+            return (ch >= 1 && ch <= 16) ? ch : trackFeedbackChannel(track);
+        }
+        function setHueChannelUI(track, value) {
+            trackState[track].hueChannel = value;
+            const sel = document.getElementById(`hueChannel${track}`);
+            if (sel) sel.value = String(value);
+            updateCCLabels(track);
+        }
+        function updateHueChannel(track, value) {
+            const v = Math.max(0, Math.min(16, parseInt(value) || 0));
+            stopCcToNotesVoice(track);
+            setHueChannelUI(track, v);
+            sendCC(110 + track, v);
+        }
         function updateCCLabels(track) {
             const h = document.querySelector(`#hueRow${track} .row-cc`);
             const b = document.querySelector(`#brightnessRow${track} .row-cc`);
-            if (h) h.textContent = `CC ${trackState[track].cc}`;
+            if (h) h.textContent = trackState[track].hueChannel ? `CC ${trackState[track].cc} · Ch ${trackState[track].hueChannel}` : `CC ${trackState[track].cc}`;
             if (b) b.textContent = `CC ${trackState[track].brightnessCC}`;
         }
 
@@ -1828,7 +1870,9 @@
             { base: 78, name: 'Hue CC number',        values: 'CC number Orbita sends hue on (default 102–105)' },
             { base: 83, name: 'Brightness CC number', values: 'CC number Orbita sends brightness on (default 106–109)' },
             { base: 87, name: 'Send hue on / off',        values: 'CC mode: 65–127 send hue · 0–64 don\'t (default on)' },
-            { base: 91, name: 'Send brightness on / off', values: 'CC mode: 65–127 send brightness · 0–64 don\'t (default on)' }
+            { base: 91, name: 'Send brightness on / off', values: 'CC mode: 65–127 send brightness · 0–64 don\'t (default on)' },
+            { base: 110, name: 'Hue MIDI channel',        values: 'CC mode: 0 = same as track channel (default) · 1–16 = channel' },
+            { base: 114, name: 'Sensor light on / off',   values: '65–127 on (default) · 0–64 off. Track LEDs go dark too; not saved' }
         ];
         const ORBITA_GLOBAL_PARAMS = [
             { cc: 36,  name: 'Motor start / stop',  values: '65–127 start · 0–64 stop', map: true },
@@ -1854,7 +1898,7 @@
 
             const out = [
                 ['Notes', 'Track channel', 'Note mode: one note per magnet, pitch from the color mapping, velocity / length / probability per track.'],
-                ['Hue CC 102–105', 'Track channel', 'CC mode: color hue, 0–127, only when it changes. Track 1–4.'],
+                ['Hue CC 102–105', 'Hue channel (CC 110–113), default track channel', 'CC mode: color hue, 0–127, only when it changes. Track 1–4.'],
                 ['Brightness CC 106–109', 'Track channel', 'CC mode: brightness, 0–127, only when it changes. Track 1–4.'],
                 ['Notes (black/white)', 'Track channel', 'No-magnet B/W mode: first color note on when dark, off when light.'],
                 ['CC 95 = 127 / 0', '1', 'Button O pressed / released.'],
@@ -1882,6 +1926,8 @@
             }
             if (cc >= 87 && cc <= 90) { setHueSwitch(cc - 87, value > 64); return; }
             if (cc >= 91 && cc <= 94) { setBrightnessSwitch(cc - 91, value > 64); return; }
+            if (cc >= 110 && cc <= 113) { if (value <= 16) setHueChannelUI(cc - 110, value); return; }
+            if (cc >= 114 && cc <= 117) { setLedSwitch(cc - 114, value > 64); return; }
             if (cc >= 83 && cc <= 86) {
                 const t = cc - 83;
                 trackState[t].brightnessCC = value;
@@ -1930,7 +1976,7 @@
         function routerTargetOptions(selected) {
             const opts = [];
             ORBITA_GLOBAL_PARAMS.filter(p => p.map).forEach(p => opts.push([p.cc, `${p.name} (CC ${p.cc})`]));
-            ORBITA_TRACK_PARAMS.filter(p => p.base < 78 || p.base >= 87).forEach(p => {
+            ORBITA_TRACK_PARAMS.filter(p => p.base < 78 || (p.base >= 87 && p.base < 110)).forEach(p => {
                 for (let t = 0; t < 4; t++) opts.push([p.base + t, `T${t + 1} ${p.name} (CC ${p.base + t})`]);
             });
             return opts.map(([cc, label]) => `<option value="${cc}"${cc === selected ? ' selected' : ''}>${label}</option>`).join('');
